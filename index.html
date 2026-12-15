@@ -11,12 +11,31 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<script>
+  // Design vor dem ersten Zeichnen setzen (kein Aufblitzen): auto | light | dark
+  (function () {
+    var t = localStorage.getItem('einkauf-theme') || 'auto';
+    var light = t === 'light' || (t === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  })();
+</script>
 <style>
   :root {
     --bg: #0f1419; --card: #182029; --card2: #1f2933; --line: #2a3541;
     --text: #e6edf3; --muted: #8b98a5; --accent: #3ddc84; --accent-ink: #06291a;
     --danger: #f2668b; --warn: #f5b942; --radius: 14px;
+    --toast-bg: #e6edf3; --toast-ink: #0f1419; --toast-btn: #0b7a44; --shadow: 0 8px 30px rgba(0,0,0,.4);
+    color-scheme: dark;
   }
+  :root[data-theme="light"] {
+    --bg: #f3f5f7; --card: #ffffff; --card2: #eef1f4; --line: #dfe4ea;
+    --text: #15212c; --muted: #677583; --accent: #16a35a; --accent-ink: #ffffff;
+    --danger: #d93a63; --warn: #d98e04;
+    --toast-bg: #15212c; --toast-ink: #ffffff; --toast-btn: #4ee59a; --shadow: 0 8px 30px rgba(20,33,44,.25);
+    color-scheme: light;
+  }
+  :root[data-theme="light"] .box { box-shadow: 0 1px 2px rgba(20,33,44,.06); }
+  :root[data-theme="light"] .backdrop { background: rgba(20,33,44,.35); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -57,10 +76,11 @@
   .ghead button { background: none; border: 0; color: var(--muted); font-size: 13px; text-transform: none; letter-spacing: 0; padding: 4px 6px; }
   .box { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 
-  .swipe { position: relative; background: var(--danger); }
+  .swipe { position: relative; }
+  .swipe.active { background: var(--danger); }
   .swipe + .swipe { border-top: 1px solid var(--line); }
   .swipe::after { content: "Löschen"; position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
-    color: #2b0712; font-weight: 700; font-size: 14px; }
+    color: #fff; font-weight: 700; font-size: 14px; }
   .item { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 12px 8px 12px 14px;
     background: var(--card); min-height: 56px; user-select: none; touch-action: pan-y; }
   .item.anim { transition: transform .2s; }
@@ -120,13 +140,21 @@
   .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
   .hint { font-size: 13px; color: var(--muted); margin: -4px 0 12px; }
 
+  .sgsec { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .sgsec small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .sgwrap { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sgwrap .chip { font-size: 15px; padding: 8px 13px; }
+  .sgwrap .chip.on::before { content: "✓ "; }
+  .chip .due { display: block; font-size: 11px; opacity: .75; margin-top: 1px; }
+  .chip.idea { border-style: dashed; }
+  .sheet.tall { min-height: 70vh; }
   .toast { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 30;
     transform: translate(-50%, 20px); opacity: 0; pointer-events: none; transition: .2s;
-    background: #e6edf3; color: #0f1419; border-radius: 12px; padding: 10px 10px 10px 16px;
-    display: flex; align-items: center; gap: 12px; font-size: 15px; box-shadow: 0 8px 30px rgba(0,0,0,.4); max-width: calc(100% - 28px); }
+    background: var(--toast-bg); color: var(--toast-ink); border-radius: 12px; padding: 10px 10px 10px 16px;
+    display: flex; align-items: center; gap: 12px; font-size: 15px; box-shadow: var(--shadow); max-width: calc(100% - 28px); }
   .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
   #toastMsg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .toast button { background: none; border: 0; color: #0b7a44; font-weight: 700; padding: 4px 6px; }
+  .toast button { background: none; border: 0; color: var(--toast-btn); font-weight: 700; padding: 4px 6px; }
   .toast button:empty { display: none; }
 </style>
 </head>
@@ -228,6 +256,28 @@ function save() {
 }
 const cur = () => S.lists.find(l => l.id === S.current) || S.lists[0];
 
+// Gekauft-Zeitpunkte merken → daraus „bald wieder fällig“ berechnen
+const DAY = 864e5;
+function markBought(item, on) {
+  const k = key(item.name), now = Date.now();
+  const h = S.history[k] || (S.history[k] = { name: item.name, cat: item.cat, count: 1, last: now });
+  const b = h.buys || (h.buys = []);
+  if (on) {
+    if (b.length && now - b[b.length - 1] < 12 * 36e5) b[b.length - 1] = now;   // gleicher Einkauf
+    else b.push(now);
+    if (b.length > 10) b.splice(0, b.length - 10);
+  } else if (b.length && now - b[b.length - 1] < 36e5) b.pop();                 // versehentlich abgehakt
+}
+function dueInfo(h) {
+  const b = h.buys || [];
+  if (b.length < 2) return null;
+  const every = Math.max(DAY, (b[b.length - 1] - b[0]) / (b.length - 1));
+  const since = Date.now() - b[b.length - 1];
+  return { every, since, ratio: since / every };
+}
+const days = ms => { const d = Math.round(ms / DAY); return d <= 0 ? 'heute' : d === 1 ? '1 Tag' : d + ' Tagen'; };
+const every = ms => { const d = Math.round(ms / DAY); return d <= 1 ? 'jeden Tag' : `alle ~${d} Tage`; };
+
 function remember(name, cat) {
   const k = key(name), h = S.history[k] || { name, cat, count: 0 };
   h.name = name; h.cat = cat; h.count++; h.last = Date.now();
@@ -311,9 +361,9 @@ function renderSugg() {
     hs = hs.filter(h => key(h.name).includes(name)).sort((a, b) => (key(b.name).startsWith(name) - key(a.name).startsWith(name)) || b.count - a.count);
   } else hs.sort((a, b) => b.count - a.count || b.last - a.last);
   hs = hs.slice(0, 15);
-  $('sugg').innerHTML = hs.length
-    ? (q ? '' : '<span class="lbl">Oft:</span>') + hs.map(h => `<button class="chip" data-sugg="${esc(h.name)}">${catById(h.cat).icon} ${esc(h.name)}</button>`).join('')
-    : '';
+  const dueN = q ? 0 : Object.values(S.history).filter(h => !onList.has(key(h.name)) && (dueInfo(h) || {}).ratio >= 0.8).length;
+  $('sugg').innerHTML = (q ? '' : `<button class="chip on" id="openSugg">💡 Vorschläge${dueN ? `<span class="n">${dueN}</span>` : ''}</button>`)
+    + hs.map(h => `<button class="chip" data-sugg="${esc(h.name)}">${catById(h.cat).icon} ${esc(h.name)}</button>`).join('');
 }
 
 // ---------- Eingabe ----------
@@ -327,6 +377,7 @@ $('addForm').addEventListener('submit', e => {
 });
 $('addInput').addEventListener('input', renderSugg);
 $('sugg').addEventListener('click', e => {
+  if (e.target.closest('#openSugg')) return suggSheet();
   const b = e.target.closest('[data-sugg]'); if (!b) return;
   const p = parseInput($('addInput').value);
   addItem((p.qty && key(b.dataset.sugg).includes(key(p.name)) ? p.qty.replace('×', '') + ' ' : '') + b.dataset.sugg);
@@ -358,6 +409,7 @@ main.addEventListener('click', e => {
   if (!it || (sw && sw.moved)) return;
   const i = cur().items.find(x => x.id === it.dataset.id); if (!i) return;
   i.done = !i.done; i.doneAt = Date.now();
+  markBought(i, i.done);
   if (navigator.vibrate) navigator.vibrate(12);
   save(); render();
 });
@@ -370,7 +422,7 @@ main.addEventListener('touchmove', e => {
   const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
   if (sw.lock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
   if (sw.lock !== 'x') return;
-  sw.moved = true; sw.dx = Math.min(0, dx);
+  sw.moved = true; sw.dx = Math.min(0, dx); sw.el.parentNode.classList.add('active');
   sw.el.style.transform = `translateX(${sw.dx}px)`;
 }, { passive: true });
 main.addEventListener('touchend', () => {
@@ -381,6 +433,7 @@ main.addEventListener('touchend', () => {
     setTimeout(() => removeItem(s.el.dataset.id), 180);
   } else if (s.moved) {
     s.el.classList.add('anim'); s.el.style.transform = '';
+    setTimeout(() => s.el.parentNode && s.el.parentNode.classList.remove('active'), 220);
   }
   setTimeout(() => { sw = null; }, 0);
 });
@@ -395,10 +448,10 @@ function removeItem(id) {
 
 // ---------- Sheets ----------
 function openSheet(html) {
-  $('sheetBody').innerHTML = html;
+  $('sheet').classList.remove('tall'); $('sheetBody').innerHTML = html;
   $('backdrop').classList.add('show'); $('sheet').classList.add('show');
 }
-function closeSheet() { $('backdrop').classList.remove('show'); $('sheet').classList.remove('show'); document.activeElement && document.activeElement.blur(); }
+function closeSheet() { $('backdrop').classList.remove('show'); $('sheet').classList.remove('show', 'tall'); document.activeElement && document.activeElement.blur(); }
 $('backdrop').addEventListener('click', closeSheet);
 
 function promptSheet(title, value, ph, cb) {
@@ -440,6 +493,7 @@ $('menuBtn').addEventListener('click', () => {
   const list = cur();
   openSheet(`<h2>${esc(list.name)}</h2><div class="menu">
     <button data-a="family"><span>👨‍👩‍👧</span>Gemeinsam einkaufen (Familie)</button>
+    <button data-a="sugg"><span>💡</span>Vorschläge</button>
     <button data-a="share"><span>📤</span>Liste teilen (WhatsApp & Co.)</button>
     <button data-a="paste"><span>📋</span>Mehrere Artikel einfügen</button>
     <button data-a="uncheck"><span>↺</span>Alle Haken zurücksetzen</button>
@@ -450,6 +504,7 @@ $('menuBtn').addEventListener('click', () => {
     <hr>
     <button data-a="export"><span>💾</span>Sicherung herunterladen</button>
     <button data-a="import"><span>📂</span>Sicherung laden</button>
+    <button data-a="theme"><span>🌓</span>Design: <b id="themeName" style="margin-left:4px">${THEME_TXT[themePref()]}</b></button>
     <button data-a="forget"><span>🧠</span>Vorschläge zurücksetzen</button>
   </div>`);
   $('sheetBody').querySelector('.menu').onclick = e => {
@@ -471,6 +526,13 @@ function listText(list) {
 async function menuAction(a) {
   const list = cur();
   if (a === 'family') return familySheet();
+  if (a === 'sugg') return suggSheet();
+  if (a === 'theme') {   // Menü bleibt offen, damit man durchschalten kann
+    const order = ['auto', 'light', 'dark'], next = order[(order.indexOf(themePref()) + 1) % 3];
+    localStorage.setItem('einkauf-theme', next); applyTheme();
+    $('themeName').textContent = THEME_TXT[next];
+    return;
+  }
   if (a === 'share') {
     closeSheet();
     const text = listText(list);
@@ -528,6 +590,77 @@ $('fileIn').addEventListener('change', async e => {
     save(); render(); toast('Sicherung geladen', 'Rückgängig', undo);
   } catch (_) { toast('Datei nicht lesbar'); }
 });
+
+// ---------- Design ----------
+const THEME_TXT = { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' };
+const themePref = () => localStorage.getItem('einkauf-theme') || 'auto';
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = themePref(), light = t === 'light' || (t === 'auto' && !darkMq.matches);
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  document.querySelector('meta[name=theme-color]').content = light ? '#f3f5f7' : '#0f1419';
+}
+darkMq.addEventListener('change', applyTheme);
+applyTheme();
+
+// ---------- Vorschläge-Bereich ----------
+const KLASSIKER = ['Milch', 'Brot', 'Eier', 'Butter', 'Käse', 'Joghurt', 'Bananen', 'Äpfel', 'Tomaten', 'Gurke', 'Paprika',
+  'Kartoffeln', 'Zwiebeln', 'Knoblauch', 'Salat', 'Hackfleisch', 'Hähnchen', 'Nudeln', 'Reis', 'Mehl', 'Zucker', 'Kaffee',
+  'Müsli', 'Wasser', 'Saft', 'Toilettenpapier', 'Küchenrolle', 'Spülmittel', 'Müllbeutel', 'Zahnpasta'];
+
+function suggSheet() {
+  openSheet(`<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><h2 style="margin:0;flex:1">💡 Vorschläge</h2>
+    <button class="btn pri" id="sgDone" style="flex:0 0 auto;padding:9px 18px">Fertig</button></div>
+    <p class="hint">Antippen setzt auf die Liste „${esc(cur().name)}“, nochmal antippen nimmt wieder runter.</p>
+    <input id="sgq" placeholder="Suchen …" autocomplete="off">
+    <div id="sgbody"></div>`);
+  $('sheet').classList.add('tall');
+  $('sgDone').onclick = closeSheet;
+  $('sgq').addEventListener('input', renderSuggSheet);
+  $('sgbody').onclick = e => {
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    const list = cur(), k = key(b.dataset.n);
+    const open = list.items.find(i => !i.done && key(i.name) === k);
+    if (open) { list.items = list.items.filter(i => i !== open); save(); render(); }
+    else addItem(b.dataset.n);
+    if (navigator.vibrate) navigator.vibrate(10);
+    renderSuggSheet();
+  };
+  renderSuggSheet();
+}
+
+function renderSuggSheet() {
+  if (!$('sgbody')) return;
+  const q = key($('sgq').value), list = cur();
+  const onList = new Set(list.items.filter(i => !i.done).map(i => key(i.name)));
+  const match = n => !q || key(n).includes(q);
+  const chip = (name, cat, extra = '', cls = '') =>
+    `<button class="chip ${cls}${onList.has(key(name)) ? ' on' : ''}" data-n="${esc(name)}">${catById(cat).icon} ${esc(name)}${extra}</button>`;
+  const hs = Object.values(S.history).filter(h => match(h.name));
+  let html = '';
+
+  // 1) Bald wieder fällig (aus den Kaufabständen)
+  const due = hs.map(h => ({ h, d: dueInfo(h) })).filter(x => x.d && x.d.ratio >= 0.8).sort((a, b) => b.d.ratio - a.d.ratio);
+  if (due.length) html += `<div class="sgsec">⏰ Bald wieder fällig</div><div class="sgwrap">` +
+    due.map(({ h, d }) => chip(h.name, h.cat, `<span class="due">${every(d.every)} · zuletzt ${d.since < DAY ? 'heute' : 'vor ' + days(d.since)}</span>`)).join('') + '</div>';
+
+  // 2) Alles, was ihr schon gekauft habt – nach Kategorie, Häufigstes zuerst
+  for (const c of CATS) {
+    const its = hs.filter(h => h.cat === c.id && !due.some(x => x.h === h)).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de'));
+    if (its.length) html += `<div class="sgsec">${c.icon} ${c.name}</div><div class="sgwrap">` + its.map(h => chip(h.name, h.cat)).join('') + '</div>';
+  }
+
+  // 3) Klassiker, die noch nie auf der Liste waren
+  const ideas = KLASSIKER.filter(n => !S.history[key(n)] && match(n));
+  if (ideas.length) html += `<div class="sgsec">✨ Klassiker <small>– noch nie auf deiner Liste</small></div><div class="sgwrap">` +
+    ideas.map(n => chip(n, guessCat(n), '', 'idea')).join('') + '</div>';
+
+  // Eigener Suchbegriff als neuer Artikel
+  if (q && !hs.some(h => key(h.name) === q) && !KLASSIKER.some(n => key(n) === q))
+    html = `<div class="sgsec">Neu</div><div class="sgwrap">${chip(cap($('sgq').value.trim()), guessCat(q))}</div>` + html;
+
+  $('sgbody').innerHTML = html || '<p class="hint" style="margin-top:16px">Nichts gefunden.</p>';
+}
 
 // ---------- Toast ----------
 let toastT;
