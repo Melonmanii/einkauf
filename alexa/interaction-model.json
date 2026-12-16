@@ -1,0 +1,56 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "familien einkauf",
+      "intents": [
+        {
+          "name": "AddItemsIntent",
+          "slots": [
+            { "name": "items", "type": "AMAZON.SearchQuery" }
+          ],
+          "samples": [
+            "wir brauchen {items}",
+            "ich brauche {items}",
+            "wir brauchen noch {items}",
+            "es fehlt {items}",
+            "es fehlen {items}",
+            "setz {items} drauf",
+            "setze {items} drauf",
+            "setz {items} auf die liste",
+            "setze {items} auf die liste",
+            "schreib {items} auf",
+            "schreibe {items} auf",
+            "füg {items} hinzu",
+            "füge {items} hinzu",
+            "pack {items} drauf",
+            "noch {items} bitte",
+            "bitte {items}",
+            "{items} hinzufügen",
+            "{items} auf die liste",
+            "{items} aufschreiben",
+            "{items} kaufen"
+          ]
+        },
+        {
+          "name": "ReadListIntent",
+          "slots": [],
+          "samples": [
+            "was steht drauf",
+            "was steht auf der liste",
+            "was brauchen wir",
+            "was müssen wir kaufen",
+            "lies die liste vor",
+            "lies vor",
+            "vorlesen"
+          ]
+        },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] }
+      ],
+      "types": []
+    }
+  }
+}

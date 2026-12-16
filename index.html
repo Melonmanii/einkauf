@@ -372,7 +372,7 @@ function render() {
   if (!total) h = `<div class="empty"><b>🧺</b>Die Liste ist leer.<br>Unten eintippen, oder ein Vorschlag antippen.</div>`;
   else if (!open.length) h = `<div class="empty"><b>🎉</b>Alles im Wagen!</div>`;
   for (const c of CATS) {
-    const its = open.filter(i => i.cat === c.id).sort((a, b) => a.ts - b.ts);
+    const its = open.filter(i => catById(i.cat).id === c.id).sort((a, b) => a.ts - b.ts);
     if (!its.length) continue;
     h += `<section class="group"><div class="ghead">${c.icon} ${c.name}<span class="sp"></span>${its.length}</div><div class="box">${its.map(itemHTML).join('')}</div></section>`;
   }
@@ -401,18 +401,63 @@ function renderSugg() {
 // ---------- Spracheingabe: „zwei Milch, Brot und 500 Gramm Hack“ ----------
 const ZAHLEN = { ein: 1, eins: 1, eine: 1, einen: 1, einem: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8,
   neun: 9, zehn: 10, elf: 11, zwölf: 12, zwanzig: 20, dreißig: 30, hundert: 100, paar: 2 };
+const UNIT_RE = new RegExp('^(' + UNITS + ')$', 'i');
+// Gesprochener Text kommt ohne Kommas („zwei milch brot und tomaten“) → Wörter zu Artikeln gruppieren.
+// Grundregel: jedes Wort ist ein Artikel. Zahlen beginnen einen neuen, Eigenschaftswörter und
+// Verbindungswörter hängen sich an („rote paprika“, „kirschen im glas“), „parmesan gehobelt“ bleibt zusammen.
+const ADJ_RE = new RegExp('^(rot|gelb|grün|weiß|schwarz|braun|frisch|klein|groß|mini|bio|vegan|vegetarisch|laktosefrei|glutenfrei|' +
+  'fettarm|mager|griechisch|italienisch|türkisch|französisch|mild|scharf|süß|sauer|salzig|alt|jung|light|dunkel|hell|voll|halb|ganz|' +
+  'gemischt|gemahlen|fein|grob|weich|hart|still|feucht|trocken|tk|tiefgekühlt|geräuchert|gekocht|gehackt|gerieben|geschält|passiert)(e|er|es|en|em)?$');
+const POST_RE = /^(ge[a-zäöüß]+t|gerieben|geschnitten|natur)$/;
+const CONNECT = new Set(['im', 'in', 'mit', 'ohne', 'vom', 'von', 'aus', 'für', 'zum', 'zur', 'am', 'an', 'à', 'a', 'la', 'al', 'de', 'con', 'di']);
+function groupWords(seg, known = []) {
+  const words = seg.split(' ').filter(Boolean), out = [];
+  let cur = [], need = false;
+  const flush = () => { if (cur.length) out.push(cur.join(' ')); cur = []; need = false; };
+  const isNum = w => /^\d+(?:[.,]\d+)?$/.test(w) || ZAHLEN[w];
+  for (let i = 0; i < words.length; i++) {
+    const hit = known.find(k => k.split(' ').every((x, j) => words[i + j] === x));   // bekannte Namen zuerst (längste vorn)
+    if (hit) {
+      const n = hit.split(' ').length;
+      if (need) { cur.push(hit); need = false; } else { flush(); cur = [hit]; }
+      i += n - 1; continue;
+    }
+    const w = words[i];
+    if (isNum(w)) {
+      if (cur.length === 1 && isNum(cur[0]) && w === 'paar') { cur.push(w); continue; }   // „ein paar …“
+      flush(); cur = [w]; need = true; continue;
+    }
+    if (need && cur.length && UNIT_RE.test(w)) { cur.push(w); continue; }
+    if (CONNECT.has(w) && cur.length) { cur.push(w); need = true; continue; }
+    if (POST_RE.test(w) && cur.length && !need) { cur.push(w); continue; }
+    if (ADJ_RE.test(w)) { if (!need) flush(); cur.push(w); need = true; continue; }
+    if (need) { cur.push(w); need = false; } else { flush(); cur = [w]; }
+  }
+  flush();
+  return out;
+}
+// Großschreibung: „Rote Paprika“, „Kirschen im Glas“, „Parmesan gehobelt“, „2 rote Paprika“
+const capWords = s => s.split(" ").map((w, i, a) =>
+  (/^\d/.test(w) || (i > 0 && /^\d/.test(a[i - 1]) && UNIT_RE.test(w)) || CONNECT.has(w) || POST_RE.test(w) || (i > 0 && ADJ_RE.test(w))) ? w : cap(w)).join(' ');
+// mehrteilige Namen, die ihr schon hattet („thymian tee“), längste zuerst
+function knownPhrases() {
+  const names = [...Object.values(S.history).map(h => h.name), ...S.lists.flatMap(l => l.items.map(i => i.name))];
+  return [...new Set(names.map(n => key(n)).filter(n => n.includes(' ')))].sort((a, b) => b.length - a.length);
+}
 function splitSpoken(text) {
   let t = ' ' + text.toLowerCase().replace(/[.!?]/g, ' ') + ' ';
   // Füllwörter und Befehle wegschneiden
   t = t.replace(/\b(bitte|noch|auch|außerdem|und dann|dann|wir brauchen|ich brauche|brauchen wir|kaufen|setz[e]?|schreib[e]?|füg[e]?|hinzu|auf die (einkaufs)?liste|zur (einkaufs)?liste|auf den zettel)\b/g, ' ');
   return t.split(/,|\bund\b|\bsowie\b|\bplus\b/)
     .map(x => x.trim().replace(/\s+/g, ' '))
+    .flatMap(x => groupWords(x, knownPhrases()))
     .map(x => x.replace(/^ein paar /, '2 ').replace(/^(\S+)\s+(\S+)/, (m, w, next) => {
       const n = ZAHLEN[w];
       if (!n) return m;
       // „eine Gurke“ → Gurke, aber „ein Kilo Kartoffeln“ → 1 kilo Kartoffeln
       return (n > 1 || new RegExp('^(' + UNITS + ')$', 'i').test(next)) ? n + ' ' + next : next;
     }))
+    .map(capWords)
     .filter(x => x.length > 1);
 }
 

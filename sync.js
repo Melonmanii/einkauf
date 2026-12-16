@@ -125,11 +125,26 @@ async function pull() {
     S.lists.sort((a, b) => ((keep.indexOf(a.id) + 1) || 1e9) - ((keep.indexOf(b.id) + 1) || 1e9));
     rebase();
     ensureList();
+    sortInAuto();
     lastErr = null; showState(); render();
   } catch (e) {
     lastErr = isNetErr(e) ? 'net' : 'other'; showState();
     if (lastErr === 'other') console.error('Laden fehlgeschlagen', e);
   }
+}
+
+// Artikel von Alexa kommen mit Kategorie 'auto' → hier einsortieren (gemerkte Kategorie oder geraten)
+// und an alle zurückschicken. Machen das zwei Geräte gleichzeitig, kommt dasselbe heraus.
+function sortInAuto() {
+  let n = 0;
+  for (const l of S.lists) for (const i of l.items) {
+    if (CATS.some(c => c.id === i.cat)) continue;
+    const h = S.history[ikey(i.name)];
+    i.cat = h ? h.cat : guessCat(i.name);
+    remember(i.name, i.cat);
+    n++;
+  }
+  if (n) save();
 }
 
 // Es muss immer mindestens eine Liste geben
@@ -156,6 +171,7 @@ function remote(t, p) {
     }
   }
   rebase(); ensureList();
+  sortInAuto();
   if (needPull) pull();
   if (!renderQueued) { renderQueued = true; requestAnimationFrame(() => { renderQueued = false; render(); }); }
 }
@@ -256,6 +272,26 @@ function showState() {
   if (t) t.textContent = STATE_TXT[s] + (pending() && s !== 'ok' ? ` (${pending()} offen)` : '');
 }
 
+async function alexaSheet() {
+  const r = await client().from('households').select('voice_token').eq('id', Y.home.id).single();
+  if (r.error || !r.data || !r.data.voice_token) {
+    return toast(/voice_token/.test((r.error && r.error.message) || '') ? 'Erst alexa/supabase-alexa.sql in Supabase ausführen' : 'Schlüssel nicht abrufbar – Internet?');
+  }
+  const t = r.data.voice_token;
+  openSheet(`<h2>🗣️ Alexa verbinden</h2>
+    <p class="hint">Diesen Schlüssel trägst du einmal im Alexa-Skill ein (Datei <b>index.js</b>, ganz oben bei <b>VOICE_TOKEN</b>).
+    Wer ihn hat, kann Artikel auf eure Liste setzen – also nicht weitergeben.</p>
+    <div class="code" style="font-size:15px;letter-spacing:0;word-break:break-all;user-select:all">${esc(t)}</div>
+    <div class="btns"><button class="btn pri" id="aCopy">📋 Schlüssel kopieren</button><button class="btn" id="aClose">Schließen</button></div>
+    <p class="hint" style="margin-top:14px">Danach sagst du: „Alexa, sag Familien Einkauf, wir brauchen Milch und Brot.“
+    <br>Anleitung: <a style="color:var(--accent)" href="https://github.com/Melonmanii/einkauf/tree/main/alexa" target="_blank" rel="noopener">github.com/Melonmanii/einkauf → alexa</a></p>`);
+  $('aClose').onclick = closeSheet;
+  $('aCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(t); toast('Schlüssel kopiert'); }
+    catch (_) { toast('Bitte lange auf den Schlüssel tippen und kopieren'); }
+  };
+}
+
 function inviteLink() { return location.origin + location.pathname + '?familie=' + Y.home.code; }
 
 function familySheet(prefill) {
@@ -265,6 +301,7 @@ function familySheet(prefill) {
       <div class="code">${esc(Y.home.code)}</div>
       <p class="hint" id="syncTxt"></p><p class="hint" id="memberTxt"></p>
       <div class="btns"><button class="btn pri" id="fInvite">📤 Einladung teilen</button></div>
+      <div class="btns"><button class="btn" id="fAlexa">🗣️ Alexa verbinden</button></div>
       <div class="btns"><button class="btn" id="fSync">↻ Jetzt abgleichen</button><button class="btn" id="fClose">Schließen</button></div>
       <div class="btns"><button class="btn del" style="flex:1" id="fLeave">Familie auf diesem Gerät verlassen</button></div>`);
     showState();
@@ -272,6 +309,7 @@ function familySheet(prefill) {
       .then(r => { if (r.count && $('memberTxt')) $('memberTxt').textContent = r.count === 1 ? 'Bisher nur dieses Gerät – lade die anderen ein!' : `${r.count} Geräte verbunden`; });
     $('fClose').onclick = closeSheet;
     $('fSync').onclick = async () => { lastErr = null; showState(); await flush(); await pull(); toast(stateOf() === 'ok' ? 'Alles abgeglichen' : STATE_TXT[stateOf()]); };
+    $('fAlexa').onclick = alexaSheet;
     $('fInvite').onclick = async () => {
       const text = `🛒 Komm in unsere gemeinsame Einkaufsliste „${Y.home.name}“!\n\nLink öffnen: ${inviteLink()}\noder in der App unter 👨‍👩‍👧 den Code eingeben: ${Y.home.code}`;
       try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Einladung kopiert'); } }

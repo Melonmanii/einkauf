@@ -16,6 +16,7 @@ Einkaufsliste als installierbare Web-App (PWA): https://melonmanii.github.io/ein
 - `index.html` – die App
 - `sync.js` – Familien-Abgleich (offline-first, Supabase Realtime)
 - `supabase.sql` – Datenbank-Schema mit Zugriffsregeln (einmal im Supabase SQL Editor ausführen)
+- `alexa/` – Alexa-Skill „Familien Einkauf“ mit Anleitung: Artikel per Sprache auf die Liste setzen
 - `sw.js`, `manifest.json` – Offline-Betrieb und Installation
 
 Der Supabase *Publishable key* in `sync.js` ist öffentlich gedacht; die Daten schützen die RLS-Regeln.
