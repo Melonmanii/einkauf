@@ -1,4 +1,4 @@
-const CACHE = 'einkaufsliste-v5';
+const CACHE = 'einkaufsliste-v6';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './sync.js', './lib/supabase.js'];
 
 self.addEventListener('install', e => {

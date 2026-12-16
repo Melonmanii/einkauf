@@ -551,7 +551,7 @@ $('menuBtn').addEventListener('click', () => {
     <button data-a="family"><span>👨‍👩‍👧</span>Gemeinsam einkaufen (Familie)</button>
     <button data-a="sugg"><span>💡</span>Vorschläge</button>
     <button data-a="share"><span>📤</span>Liste teilen (WhatsApp & Co.)</button>
-    <button data-a="paste"><span>📋</span>Mehrere Artikel einfügen</button>
+    <button data-a="paste"><span>📋</span>Viele Artikel einfügen (Text)</button>
     <button data-a="uncheck"><span>↺</span>Alle Haken zurücksetzen</button>
     <hr>
     <button data-a="rename"><span>✎</span>Liste umbenennen</button>
@@ -598,20 +598,7 @@ async function menuAction(a) {
       else { await navigator.clipboard.writeText(text); toast('In die Zwischenablage kopiert'); }
     } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(text); toast('In die Zwischenablage kopiert'); } catch (_) { toast('Teilen nicht möglich'); } } }
   } else if (a === 'paste') {
-    openSheet(`<h2>Mehrere Artikel einfügen</h2><p class="hint">Ein Artikel pro Zeile, oder eine geteilte Liste aus WhatsApp einfügen.</p>
-      <textarea id="pt" placeholder="2 Milch&#10;Brot&#10;500g Hack"></textarea>
-      <div class="btns"><button class="btn" id="pc">Abbrechen</button><button class="btn pri" id="po">Hinzufügen</button></div>`);
-    $('pc').onclick = closeSheet;
-    $('po').onclick = () => {
-      let lines = $('pt').value.split('\n').map(s => s.trim()).filter(Boolean);
-      const bullet = /^([•\-*–☐□▢✓✔]|\d+\.)\s*/;
-      if (lines.some(l => bullet.test(l))) lines = lines.filter(l => bullet.test(l));
-      lines = lines.map(l => l.replace(bullet, '').replace(/\s*\(([^)]*)\)\s*$/, '')).filter(Boolean);
-      lines.forEach(addItem);
-      closeSheet();
-      if (lines.length) toast(`${lines.length} Artikel hinzugefügt`);
-    };
-    setTimeout(() => $('pt').focus(), 250);
+    pasteSheet();
   } else if (a === 'uncheck') {
     list.items.forEach(i => { i.done = false; }); save(); render(); closeSheet();
   } else if (a === 'rename') {
@@ -717,6 +704,118 @@ function renderSuggSheet() {
 
   $('sgbody').innerHTML = html || '<p class="hint" style="margin-top:16px">Nichts gefunden.</p>';
 }
+
+// ---------- Viele Artikel auf einmal einfügen (Doppelte werden zusammengefasst) ----------
+// Menge zerlegen: "2×" → {n:2,u:'×'}, "500 g" → {n:500,u:'g'}, "" → {n:1,u:'×'}
+function qtyParts(q) {
+  if (!q) return { n: 1, u: '×', none: true };
+  const m = String(q).match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  return m ? { n: parseFloat(m[1].replace(',', '.')), u: m[2] || '×' } : null;
+}
+const fmtNum = n => String(Math.round(n * 1000) / 1000).replace('.', ',');
+function sumQty(a, b) {
+  const x = qtyParts(a), y = qtyParts(b);
+  if (x && y && x.u === y.u) { const n = x.n + y.n; return x.u === '×' ? n + '×' : fmtNum(n) + ' ' + x.u; }
+  return [a || '1×', b || '1×'].join(' + ');
+}
+
+function maxQty(a, b) {
+  const x = qtyParts(a), y = qtyParts(b);
+  if (x && y && x.u === y.u) return x.n >= y.n ? (a || '') : b;
+  return a || b;
+}
+function parsePasted(text, add = true) {
+  let lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const bullet = /^([•\-*–·☐□▢✓✔▪◦]|\[[ xX]?\]|\d+[.)])\s*/;
+  if (lines.filter(l => bullet.test(l)).length >= 2) lines = lines.filter(l => bullet.test(l));   // geteilte Liste: Überschriften weglassen
+  const out = [];
+  for (let l of lines) {
+    l = l.replace(bullet, '').replace(/^[-*]\s*\[[ xX]?\]\s*/, '');
+    if (/:\s*$/.test(l)) continue;                                   // „Obst:“ = Überschrift
+    // mehrere Artikel in einer Zeile: Komma (nicht zwischen Ziffern), Semikolon, „und“
+    for (let part of l.split(/;|,(?!\d)|\s+und\s+/i)) {
+      part = part.trim(); if (!part) continue;
+      let note = '';
+      part = part.replace(/\s*\(([^)]*)\)\s*$/, (m, n) => { note = n.trim(); return ''; });
+      part = part.replace(/^(\d+(?:[.,]\d+)?)\s*[x×]\s*/i, '$1x ');        // „2 x Milch“ → „2x Milch“
+      part = part.replace(/\s+[x×]\s*(\d+)$/i, ' $1');                       // „Milch x2“ → „Milch 2“
+      const p = parseInput(part.replace(/[.!]+$/, ''));
+      if (p.name.length > 1) out.push({ name: p.name, qty: p.qty, note });
+    }
+  }
+  // Doppelte im eingefügten Text zusammenfassen
+  const map = new Map();
+  for (const e of out) {
+    const k = key(e.name), m = map.get(k);
+    if (!m) map.set(k, Object.assign({ times: 1 }, e));
+    else { m.qty = add ? sumQty(m.qty, e.qty) : maxQty(m.qty, e.qty); m.times++; if (e.note && !m.note.includes(e.note)) m.note = m.note ? m.note + ', ' + e.note : e.note; }
+  }
+  // mit der aktuellen Liste abgleichen
+  const list = cur();
+  return [...map.values()].map(e => {
+    const ex = list.items.find(i => key(i.name) === key(e.name));
+    e.status = !ex ? 'neu' : ex.done ? 'wieder' : 'drauf';
+    e.ex = ex;
+    return e;
+  });
+}
+
+function pasteSheet(text = '') {
+  openSheet(`<h2>📋 Viele Artikel einfügen</h2>
+    <p class="hint">Text einfügen, egal ob ein Artikel pro Zeile, mit Kommas getrennt oder eine geteilte WhatsApp-Liste. Doppelte fasse ich zusammen.</p>
+    <textarea id="pt" placeholder="2 Milch&#10;Brot, Butter, Eier&#10;Milch&#10;500g Hack"></textarea>
+    <label class="toggle" style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px">
+      <input type="checkbox" id="padd" checked style="width:22px;height:22px;accent-color:var(--accent)">
+      <span>Doppelte <b>Mengen addieren</b><br><small style="color:var(--muted)">aus: jeden Artikel nur einmal, die größere Menge zählt</small></span></label>
+    <div id="pv"></div>
+    <div class="btns"><button class="btn" id="pc">Abbrechen</button><button class="btn pri" id="po" disabled>Hinzufügen</button></div>`);
+  $('sheet').classList.add('tall');
+  let entries = [];
+  const preview = () => {
+    entries = parsePasted($('pt').value, $('padd').checked);
+    const neu = entries.filter(e => e.status !== 'drauf').length, merged = entries.filter(e => e.times > 1).length;
+    const tag = e => {
+      const t = [];
+      if (e.times > 1) t.push(`${e.times}× im Text`);
+      if (e.status === 'drauf') t.push(e.qty && !e.ex.qty ? 'schon drauf, Menge wird ergänzt' : 'steht schon drauf');
+      if (e.status === 'wieder') t.push('war abgehakt, kommt wieder drauf');
+      if (e.note) t.push(esc(e.note));
+      return t.length ? `<span class="due">${t.join(' · ')}</span>` : '';
+    };
+    $('pv').innerHTML = entries.length ? `<div class="sgsec">Vorschau · ${entries.length} Artikel${merged ? ` · ${merged} zusammengefasst` : ''}</div>
+      <div class="sgwrap">${entries.map(e => `<span class="chip${e.status === 'drauf' ? '' : ' on'}" style="${e.status === 'drauf' ? 'opacity:.6' : ''}">${catById((S.history[key(e.name)] || {}).cat || guessCat(e.name)).icon} ${e.qty ? esc(e.qty) + ' ' : ''}${esc(e.name)}${tag(e)}</span>`).join('')}</div>` : '';
+    $('po').disabled = !entries.length;
+    $('po').textContent = neu ? `${neu} hinzufügen` : entries.length ? 'Übernehmen' : 'Hinzufügen';
+  };
+  $('pt').addEventListener('input', preview);
+  $('padd').addEventListener('change', preview);
+  if (text) { $('pt').value = text; preview(); }
+  $('pc').onclick = closeSheet;
+  $('po').onclick = () => {
+    snapshot();
+    const list = cur(); let n = 0;
+    for (const e of entries) {
+      const h = S.history[key(e.name)];
+      if (e.ex) {
+        if (e.ex.done) { e.ex.done = false; if (e.qty) e.ex.qty = e.qty; n++; }
+        else if (e.qty && !e.ex.qty) e.ex.qty = e.qty;
+        if (e.note && !e.ex.note) e.ex.note = e.note;
+        remember(e.ex.name, e.ex.cat);
+      } else {
+        const item = { id: uid(), name: h ? h.name : e.name, qty: e.qty === '1×' ? '' : e.qty, cat: h ? h.cat : guessCat(e.name), note: e.note, done: false, ts: Date.now() + n };
+        list.items.push(item); remember(item.name, item.cat); n++;
+      }
+    }
+    save(); render(); closeSheet();
+    toast(n ? `${n} Artikel hinzugefügt` : 'Alles stand schon drauf', 'Rückgängig', undo);
+  };
+  if (!text) setTimeout(() => $('pt').focus(), 250);
+}
+// Langen Text direkt ins Eingabefeld eingefügt → gleich die Vorschau öffnen
+$('addInput').addEventListener('paste', e => {
+  const t = (e.clipboardData || window.clipboardData).getData('text');
+  if (/\n/.test(t.trim()) || (t.match(/,(?!\d)|;/g) || []).length >= 2) { e.preventDefault(); $('addInput').blur(); pasteSheet(t); }
+});
 
 // ---------- Toast ----------
 let toastT;
