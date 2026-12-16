@@ -199,13 +199,13 @@
 const CATS = [
   { id: 'obst', name: 'Obst & Gemüse', icon: '🥦', kw: 'apfel äpfel banane birne traube trauben orange zitrone limette mandarine clementine kiwi mango ananas beere beeren erdbeere himbeere heidelbeere melone pfirsich nektarine pflaume kirsche avocado tomate tomaten gurke paprika salat rucola spinat karotte karotten möhre möhren kartoffel kartoffeln zwiebel zwiebeln knoblauch lauch porree zucchini aubergine brokkoli blumenkohl kohl champignon champignons pilze radieschen sellerie ingwer kräuter petersilie basilikum schnittlauch dill süßkartoffel kürbis obst gemüse spargel fenchel rote bete frühlingszwiebel lauchzwiebel feldsalat eisbergsalat' },
   { id: 'brot', name: 'Brot & Backwaren', icon: '🥖', kw: 'brot brötchen semmel semmeln toast baguette croissant brezel brezeln laugen kuchen wrap wraps tortilla knäckebrot zwieback fladenbrot ciabatta muffin donut' },
-  { id: 'kuehl', name: 'Kühlregal', icon: '🧀', kw: 'milch joghurt jogurt quark käse butter sahne schmand frischkäse mozzarella feta gouda parmesan ei eier margarine pudding skyr kefir buttermilch creme fraiche crème fraîche hefe tofu aufstrich hummus schlagsahne kochsahne mascarpone ricotta grillkäse halloumi' },
-  { id: 'fleisch', name: 'Fleisch & Fisch', icon: '🥩', kw: 'fleisch hack hackfleisch rind rinder schwein hähnchen hühnchen huhn pute puten wurst würstchen salami schinken speck bacon steak schnitzel gulasch lachs thunfisch fisch garnelen shrimps aufschnitt leberkäse frikadellen bratwurst chicken filet geschnetzeltes wiener' },
+  { id: 'kuehl', name: 'Kühlregal', icon: '🧀', kw: 'milch joghurt jogurt quark käse butter sahne schmand frischkäse mozzarella feta gouda parmesan ei eier margarine pudding skyr kefir buttermilch creme fraiche crème fraîche hefe tofu aufstrich hummus schlagsahne kochsahne mascarpone ricotta grillkäse halloumi tilsiter emmentaler bergkäse butterkäse maultaschen gnocchi grießnockerl schupfnudeln' },
+  { id: 'fleisch', name: 'Fleisch & Fisch', icon: '🥩', kw: 'fleisch hack hackfleisch rind rinder schwein fleischkäs fleischkäse hähnchen hühnchen huhn pute puten wurst würstchen salami schinken speck bacon steak schnitzel gulasch lachs thunfisch fisch garnelen shrimps aufschnitt leberkäse frikadellen bratwurst chicken filet geschnetzeltes wiener' },
   { id: 'tk', name: 'Tiefkühl', icon: '🧊', kw: 'tk tiefkühl pizza eis pommes fischstäbchen rahmspinat eiswürfel kroketten' },
-  { id: 'vorrat', name: 'Vorrat & Süßes', icon: '🥫', kw: 'nudeln pasta spaghetti penne reis mehl zucker salz pfeffer gewürz gewürze öl olivenöl essig ketchup mayo mayonnaise senf soße sauce konserve bohnen linsen kichererbsen tomatenmark passata brühe müsli cornflakes haferflocken marmelade konfitüre honig nutella nüsse mandeln kaffee tee kakao backpulver vanillezucker schokolade chips kekse gummibärchen süßigkeiten snacks cracker popcorn riegel schoko erdnüsse oliven' },
-  { id: 'getraenke', name: 'Getränke', icon: '🥤', kw: 'wasser sprudel saft cola limo limonade bier wein sekt schorle eistee energy fanta sprite spezi sirup getränke radler mineralwasser apfelschorle' },
+  { id: 'vorrat', name: 'Vorrat & Süßes', icon: '🥫', kw: 'nudeln pasta spaghetti penne reis mehl zucker salz pfeffer gewürz gewürze öl olivenöl essig ketchup mayo mayonnaise senf soße sauce konserve bohnen linsen kichererbsen tomatenmark passata brühe müsli cornflakes haferflocken marmelade konfitüre honig nutella nüsse mandeln kaffee tee kakao backpulver vanillezucker schokolade chips kekse gummibärchen süßigkeiten snacks cracker popcorn riegel schoko erdnüsse oliven pesto hollandaise currypaste spätzle' },
+  { id: 'getraenke', name: 'Getränke', icon: '🥤', kw: 'wasser sprudel saft cola limo limonade bier wein sekt schorle eistee energy fanta sprite spezi sirup getränke radler mineralwasser apfelschorle volvic' },
   { id: 'drogerie', name: 'Drogerie', icon: '🧴', kw: 'shampoo duschgel seife zahnpasta zahnbürste deo creme windeln feuchttücher toilettenpapier klopapier taschentücher rasierer rasierklingen tampons binden sonnencreme pflaster watte wattestäbchen haargel spülung lotion zahnseide tabletten handcreme bodylotion' },
-  { id: 'haushalt', name: 'Haushalt', icon: '🧽', kw: 'spülmittel waschmittel weichspüler müllbeutel müllsäcke alufolie frischhaltefolie backpapier küchenrolle schwamm schwämme putzmittel reiniger spültabs glühbirne batterien kerzen servietten gefrierbeutel entkalker tücher geschirrtabs' },
+  { id: 'haushalt', name: 'Haushalt', icon: '🧽', kw: 'spülmittel waschmittel weichspüler müllbeutel müllsäcke alufolie frischhaltefolie backpapier küchenrolle schwamm schwämme putzmittel reiniger spültabs glühbirne batterien kerzen servietten gefrierbeutel entkalker tücher geschirrtabs katzenstreu katzenfutter hundefutter tierfutter sidolin badreiniger rohrreiniger' },
   { id: 'sonst', name: 'Sonstiges', icon: '🛒', kw: '' },
 ];
 CATS.forEach(c => { c.words = c.kw ? c.kw.split(' ') : []; });
@@ -724,14 +724,24 @@ function maxQty(a, b) {
   if (x && y && x.u === y.u) return x.n >= y.n ? (a || '') : b;
   return a || b;
 }
+const EMOJI = /[\p{Extended_Pictographic}\uFE0F\u200D]/gu;
+// Überschrift → Kategorie (z. B. „💧 Getränke“, „Obst:“); „Sonstiges“ lässt die App selbst raten
+function headerCat(line) {
+  const h = key(line.replace(EMOJI, ' ').replace(/:\s*$/, ''));
+  if (!h) return null;
+  const c = CATS.find(c => c.id !== 'sonst' && c.name.toLowerCase().split(/\s*&\s*/).some(w => h.includes(w)));
+  return c ? c.id : null;
+}
 function parsePasted(text, add = true) {
-  let lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const bullet = /^([•\-*–·☐□▢✓✔▪◦]|\[[ xX]?\]|\d+[.)])\s*/;
-  if (lines.filter(l => bullet.test(l)).length >= 2) lines = lines.filter(l => bullet.test(l));   // geteilte Liste: Überschriften weglassen
+  const bulletMode = lines.filter(l => bullet.test(l)).length >= 2;   // geteilte Liste: Zeilen ohne Punkt sind Überschriften
   const out = [];
+  let hcat = null;
   for (let l of lines) {
-    l = l.replace(bullet, '').replace(/^[-*]\s*\[[ xX]?\]\s*/, '');
-    if (/:\s*$/.test(l)) continue;                                   // „Obst:“ = Überschrift
+    const isHead = bulletMode ? !bullet.test(l) : /:\s*$/.test(l);
+    if (isHead) { hcat = headerCat(l); continue; }                     // „🧽 Haushalt“ / „Obst:“
+    l = l.replace(bullet, '').replace(/^[-*]\s*\[[ xX]?\]\s*/, '').replace(EMOJI, ' ').trim();
     // mehrere Artikel in einer Zeile: Komma (nicht zwischen Ziffern), Semikolon, „und“
     for (let part of l.split(/;|,(?!\d)|\s+und\s+/i)) {
       part = part.trim(); if (!part) continue;
@@ -740,7 +750,7 @@ function parsePasted(text, add = true) {
       part = part.replace(/^(\d+(?:[.,]\d+)?)\s*[x×]\s*/i, '$1x ');        // „2 x Milch“ → „2x Milch“
       part = part.replace(/\s+[x×]\s*(\d+)$/i, ' $1');                       // „Milch x2“ → „Milch 2“
       const p = parseInput(part.replace(/[.!]+$/, ''));
-      if (p.name.length > 1) out.push({ name: p.name, qty: p.qty, note });
+      if (p.name.length > 1) out.push({ name: p.name, qty: p.qty, note, hcat });
     }
   }
   // Doppelte im eingefügten Text zusammenfassen
@@ -760,6 +770,7 @@ function parsePasted(text, add = true) {
   });
 }
 
+const catFor = e => (S.history[key(e.name)] || {}).cat || e.hcat || guessCat(e.name);
 function pasteSheet(text = '') {
   openSheet(`<h2>📋 Viele Artikel einfügen</h2>
     <p class="hint">Text einfügen, egal ob ein Artikel pro Zeile, mit Kommas getrennt oder eine geteilte WhatsApp-Liste. Doppelte fasse ich zusammen.</p>
@@ -783,7 +794,7 @@ function pasteSheet(text = '') {
       return t.length ? `<span class="due">${t.join(' · ')}</span>` : '';
     };
     $('pv').innerHTML = entries.length ? `<div class="sgsec">Vorschau · ${entries.length} Artikel${merged ? ` · ${merged} zusammengefasst` : ''}</div>
-      <div class="sgwrap">${entries.map(e => `<span class="chip${e.status === 'drauf' ? '' : ' on'}" style="${e.status === 'drauf' ? 'opacity:.6' : ''}">${catById((S.history[key(e.name)] || {}).cat || guessCat(e.name)).icon} ${e.qty ? esc(e.qty) + ' ' : ''}${esc(e.name)}${tag(e)}</span>`).join('')}</div>` : '';
+      <div class="sgwrap">${entries.map(e => `<span class="chip${e.status === 'drauf' ? '' : ' on'}" style="${e.status === 'drauf' ? 'opacity:.6' : ''}">${catById(catFor(e)).icon} ${e.qty ? esc(e.qty) + ' ' : ''}${esc(e.name)}${tag(e)}</span>`).join('')}</div>` : '';
     $('po').disabled = !entries.length;
     $('po').textContent = neu ? `${neu} hinzufügen` : entries.length ? 'Übernehmen' : 'Hinzufügen';
   };
@@ -802,7 +813,7 @@ function pasteSheet(text = '') {
         if (e.note && !e.ex.note) e.ex.note = e.note;
         remember(e.ex.name, e.ex.cat);
       } else {
-        const item = { id: uid(), name: h ? h.name : e.name, qty: e.qty === '1×' ? '' : e.qty, cat: h ? h.cat : guessCat(e.name), note: e.note, done: false, ts: Date.now() + n };
+        const item = { id: uid(), name: h ? h.name : e.name, qty: e.qty === '1×' ? '' : e.qty, cat: catFor(e), note: e.note, done: false, ts: Date.now() + n };
         list.items.push(item); remember(item.name, item.cat); n++;
       }
     }
