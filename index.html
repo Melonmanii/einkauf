@@ -113,6 +113,9 @@
   input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   textarea { min-height: 160px; resize: vertical; font-size: 16px; }
   .addrow input { background: var(--card); }
+  .mic { flex: none; width: 52px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 22px; }
+  .mic.on { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(242,102,139,.6); } 100% { box-shadow: 0 0 0 14px rgba(242,102,139,0); } }
   .plus { flex: none; width: 52px; border-radius: 12px; border: 0; background: var(--accent); color: var(--accent-ink);
     font-size: 28px; font-weight: 700; line-height: 1; }
 
@@ -178,6 +181,7 @@
     <div class="chips sugg" id="sugg"></div>
     <form class="addrow" id="addForm" autocomplete="off">
       <input id="addInput" placeholder="z. B. 2 Milch, 500g Hack …" enterkeyhint="done" autocapitalize="sentences">
+      <button type="button" class="mic" id="micBtn" aria-label="Per Sprache hinzufügen" title="Per Sprache hinzufügen">🎤</button>
       <button class="plus" aria-label="Hinzufügen">+</button>
     </form>
   </div>
@@ -221,11 +225,12 @@ function guessCat(name) {
 }
 
 // ---------- Menge erkennen: "3 Milch", "500g Hack", "Eier 10", "2x Butter" ----------
-const UNITS = 'x|×|stk\\.?|stück|g|gr|kg|ml|l|liter|pck\\.?|pack|packung(?:en)?|dosen?|fl\\.?|flaschen?|bund|becher|glas|gläser|kisten?|netz|beutel|rollen?|tüten?|scheiben?';
+const UNITS = 'x|×|stk\\.?|stück|gramm|kilogramm|kilo|milliliter|g|gr|kg|ml|l|liter|pck\\.?|pack|packung(?:en)?|dosen?|fl\\.?|flaschen?|bund|becher|glas|gläser|kisten?|netz|beutel|rollen?|tüten?|scheiben?';
 const reFront = new RegExp('^(\\d+(?:[.,]\\d+)?)\\s*(' + UNITS + ')?\\s+(.+)$', 'i');
 const reBack = new RegExp('^(.+?)\\s+(\\d+(?:[.,]\\d+)?)\\s*(' + UNITS + ')?$', 'i');
 function fmtQty(num, unit) {
   if (!unit || /^(x|×|stk\.?|stück)$/i.test(unit)) return num + '×';
+  unit = { gramm: 'g', kilo: 'kg', kilogramm: 'kg', milliliter: 'ml' }[unit.toLowerCase()] || unit;
   return num + ' ' + unit;
 }
 function parseInput(raw) {
@@ -365,6 +370,57 @@ function renderSugg() {
   $('sugg').innerHTML = (q ? '' : `<button class="chip on" id="openSugg">💡 Vorschläge${dueN ? `<span class="n">${dueN}</span>` : ''}</button>`)
     + hs.map(h => `<button class="chip" data-sugg="${esc(h.name)}">${catById(h.cat).icon} ${esc(h.name)}</button>`).join('');
 }
+
+// ---------- Spracheingabe: „zwei Milch, Brot und 500 Gramm Hack“ ----------
+const ZAHLEN = { ein: 1, eins: 1, eine: 1, einen: 1, einem: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8,
+  neun: 9, zehn: 10, elf: 11, zwölf: 12, zwanzig: 20, dreißig: 30, hundert: 100, paar: 2 };
+function splitSpoken(text) {
+  let t = ' ' + text.toLowerCase().replace(/[.!?]/g, ' ') + ' ';
+  // Füllwörter und Befehle wegschneiden
+  t = t.replace(/\b(bitte|noch|auch|außerdem|und dann|dann|wir brauchen|ich brauche|brauchen wir|kaufen|setz[e]?|schreib[e]?|füg[e]?|hinzu|auf die (einkaufs)?liste|zur (einkaufs)?liste|auf den zettel)\b/g, ' ');
+  return t.split(/,|\bund\b|\bsowie\b|\bplus\b/)
+    .map(x => x.trim().replace(/\s+/g, ' '))
+    .map(x => x.replace(/^ein paar /, '2 ').replace(/^(\S+)\s+(\S+)/, (m, w, next) => {
+      const n = ZAHLEN[w];
+      if (!n) return m;
+      // „eine Gurke“ → Gurke, aber „ein Kilo Kartoffeln“ → 1 kilo Kartoffeln
+      return (n > 1 || new RegExp('^(' + UNITS + ')$', 'i').test(next)) ? n + ' ' + next : next;
+    }))
+    .filter(x => x.length > 1);
+}
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+$('micBtn').addEventListener('click', () => {
+  if (!SR) return toast('Hier geht das nicht – nutze das 🎤 auf der Tastatur');
+  if (rec) return rec.stop();
+  const input = $('addInput'), before = input.value;
+  rec = new SR();
+  rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  let finalText = '';
+  rec.onstart = () => { $('micBtn').classList.add('on'); input.placeholder = 'Ich höre zu …'; };
+  rec.onresult = e => {
+    let interim = ''; finalText = '';
+    for (const r of e.results) (r.isFinal ? (finalText += r[0].transcript) : (interim += r[0].transcript));
+    input.value = (finalText + ' ' + interim).trim();
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Bitte Mikrofon für diese Seite erlauben');
+    else if (e.error === 'network') toast('Spracheingabe braucht Internet');
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Spracheingabe: ' + e.error);
+  };
+  rec.onend = () => {
+    rec = null; $('micBtn').classList.remove('on'); input.placeholder = 'z. B. 2 Milch, 500g Hack …';
+    const parts = splitSpoken(finalText || '');
+    input.value = before;
+    if (!parts.length) return renderSugg();
+    snapshot();
+    parts.forEach(addItem);
+    const nice = parts.map(x => { const q = parseInput(x); return (q.qty ? q.qty + ' ' : '') + q.name; });
+    toast(nice.length === 1 ? `${nice[0]} hinzugefügt` : `${nice.length} Artikel: ${nice.join(', ')}`, 'Rückgängig', undo);
+  };
+  try { rec.start(); } catch (_) { rec = null; }
+});
 
 // ---------- Eingabe ----------
 $('addForm').addEventListener('submit', e => {
