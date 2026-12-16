@@ -215,7 +215,7 @@ async function joinHome(code) {
   for (const ol of old) {
     const target = S.lists.find(x => key(x.name) === key(ol.name)) || S.lists[0];
     for (const i of ol.items) {
-      if (i.done || target.items.some(x => !x.done && key(x.name) === key(i.name))) continue;
+      if (i.done || target.items.some(x => !x.done && ikey(x.name) === ikey(i.name))) continue;
       target.items.push(Object.assign({}, i, { id: uid() })); added++;
     }
   }
